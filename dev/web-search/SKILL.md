@@ -1,6 +1,6 @@
 ---
 name: web-search
-description: Web検索・URL取得。事実の確定は Claude の WebFetch で出典を直接読む。gemini_websearch.py は Claude の WebSearch で候補が出ないニッチな日本語情報の「候補出し」専用（採用は団体名・URLまで）。gemini_parallel.py は使わない。
+description: Web検索・URL取得。事実の確定は Claude の WebFetch で出典を直接読む。Parallel MCP（web_search/web_fetch）は convMD で取得できない一次資料の回収に使い、HTTP 429 で停止する。note.com 記事は主張者の主張として扱う。gemini_websearch.py は Claude の WebSearch で候補が出ないニッチな日本語情報の「候補出し」専用（採用は団体名・URLまで）。gemini_parallel.py（Parallel MCP とは別）は使わない。
 ---
 
 # web-search
@@ -16,6 +16,33 @@ Web検索・URL取得を行うスキル。
 3. **`gemini_websearch.py`（単発・約 20 秒）は候補出し専用。** Claude の WebSearch で候補が出ないニッチな日本語情報（生活支援・地域団体など）に使う。出力から採用してよいのは団体名・URL まで。日時・場所・数値などの記載内容は WebFetch で確認する。
 4. **Gemini の「記載なし」を否定の根拠にしない。** 実在する事実を落とした例がある（サティヤ・サイの東京での配食）。逆に、裏付けのない団体名・日時を挙げた例も複数ある。
 5. 以下の「標準ではGemini」「並列委譲」を前提にした記述は、旧運用の記録として残している。上の 1〜4 と食い違う場合は 1〜4 に従う。
+
+## Parallel MCP（一次資料の回収）
+
+`gemini_parallel.py`（使わない）とは別の、Parallel社のMCPサーバーである。
+
+| 項目 | 内容 |
+|---|---|
+| 接続 | `https://mcp.parallel.ai/mcp`（Streamable HTTP、キー不要） |
+| `web_search` | 日本語クエリ可。公式ページが上位に来やすい |
+| `web_fetch` | 最大20 URLを取得できる |
+| 最大の価値 | convMDで取得できない一次資料（403・フォント破損PDF等）の回収 |
+| 限界 | 非公開項目はどちらでも埋まらない |
+| 出力量 | 検索1回で54〜114KBと大きい。トークン消費に注意する |
+| 優先順位と記録 | 取得できる場合はconvMDを優先する。Parallel経由テキストは原典ではないため、原典URLと「Parallel web_fetch経由（原典ではない）」を記録する |
+| HTTP 429 | 2026-12-14に繰り返し発生した。429が出たらそのタスクではParallel使用を停止し、`browser.search`等へ切り替える。低レート再試行・別経路での迂回をしない |
+
+## note.com調査
+
+| 確認項目 | 扱い |
+|---|---|
+| 記事の位置付け | note記事は主張者の主張であり、一次資料ではない |
+| 著者・引用 | 著者の立場を確認する。引用された研究者が必ずしも同じ立場とは限らない点に注意する |
+| 自己修正 | 著者による自己修正の有無を確認する |
+| 記述の質 | 確度分けがされているか、不利な事実も提示されているかを確認する |
+| 有料記事の不存在 | 検索・RSSの範囲で確認できないことは、不存在の証明にならない |
+| note公式MCP | note pro限定。認可方式はClient ID Metadata Document（動的クライアント登録なし）のため、DCR前提の接続方式では認証に失敗しうる |
+| 非公式MCPサーバー | 実行リスク（非公式API、アカウント制限の可能性、セッションCookie平文保存）を明示し、本人の明示承認を得てから組み込む。パスワードをチャットで聞かない |
 
 ## 旧運用の記述（参考）
 
@@ -154,7 +181,7 @@ Geminiに任せて得をするのは**Web調査の部分だけ**。実装・検�
 
 ## 判断フロー
 
-0. **（2026-11-07 改訂）まず Claude の WebSearch / WebFetch を使う。** WebSearch で候補が出ないニッチな日本語情報だけ、`gemini_websearch.py` で候補（団体名・URL）を出し、内容は WebFetch で確認する。以下 1〜2 の「まずGemini経由」は旧運用。
+0. **（2026-11-07 改訂）まず Claude の WebSearch / WebFetch を使う。** WebSearch で候補が出ないニッチな日本語情報だけ、`gemini_websearch.py` で候補（団体名・URL）を出し、内容は WebFetch で確認する。convMDで取得できない一次資料はParallel MCPで回収を試み、HTTP 429が出たらそのタスクではParallelを停止して切り替える（上記「Parallel MCP」）。以下 1〜2 の「まずGemini経由」は旧運用。
 1. （旧）まずGemini経由（標準の軽量モード）を試す。
 2. （旧）取得ステータスが`FAILED`、または回答が空・的外れ・情報不足の場合 → ClaudeネイティブのWebSearch/WebFetchツールで再試行する。
 3. Claude側もエラー（証明書エラー、予算上限到達等）になった場合 → Gemini側の結果を「参考情報」として明示した上でユーザーに報告する。両方失敗した場合は素直にその旨を伝える。

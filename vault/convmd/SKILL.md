@@ -1,6 +1,6 @@
 ---
 name: convmd
-description: Convert URLs (note, Zenn, Qiita, X, YouTube, GitHub, NDL, Kokusho, EDINET, Podcast, etc.) or local Office/PDF/audio/video files into Obsidian Markdown with the convMD CLI. Use when asked to 取り込んで/変換して a URL or file into Markdown/Vault, or when convMD is mentioned.
+description: Convert URLs (note, Zenn, Qiita, X, YouTube, GitHub, NDL, Kokusho, EDINET, Podcast, etc.) or local Office/PDF/audio/video files into Obsidian Markdown with the convMD CLI, including Parallel MCP fallback on fetch failure, failure classification, and evidence-folder naming. Use when asked to 取り込んで/変換して a URL or file into Markdown/Vault, or when convMD is mentioned.
 ---
 
 # convMD
@@ -8,6 +8,8 @@ description: Convert URLs (note, Zenn, Qiita, X, YouTube, GitHub, NDL, Kokusho, 
 Webソース・ローカルファイルをObsidian向けMarkdownに変換するCLIツール（リポジトリ: `https://github.com/iida-masashi/convMD`、uv管理）。
 - 1リポジトリ同梱構成（`convMD` ルート直下に本 `SKILL.md` がある場合）は、このフォルダ自体が `<convmd-repo>` となる。
 - スキル単体配布（`skills` リポジトリ経由）の場合は、クローン済みの `convMD` リポジトリ（`<convmd-repo>`）へ移動して実行する。
+
+> **2026-12-14時点の実装状態**: Parallelフォールバック、note単体記事取得、失敗分類、エビデンス命名はローカル実装済み・未Push。Pushは本人の許可待ちであり、Push済み（リモートで利用可能）として扱わない。
 
 ## 基本の呼び出し方
 
@@ -35,6 +37,17 @@ Vault の一次資料保存先（cpg は `sources/`、awa・religion は `資料
 | 命名の統一 | ファイル名は主題・発行主体・文書名が分かる命名にし、保存先の既存命名規則に合わせる。同一内容を重複保存せず、正本は1件に集約する |
 | 統廃合時の参照追随 | ディレクトリの統廃合・改名・移動を行ったら、旧パスへの参照をノート側で検索してリンクを追随させ、リンク切れ（wikilink 未解決の新規発生）がないことを確認する |
 
+### エビデンス命名・主題フォルダ（`core/evidence.py`）
+
+| 指定・制約 | 動作 |
+|---|---|
+| `--evidence-theme sources/it/ai_governance` | 主題フォルダを明示して保存する（値は保存先からの相対パス） |
+| `--evidence-auto` | 主題フォルダを推定する。候補は `sources/edi`／`sources/sap`／`sources/it/ai_governance`／`sources/it/token_saving`／`sources/bpo`／`sources/scm`／`sources/health`／`sources/academic`／`sources/company`／`sources/industry`、いずれにも当てはまらなければ `sources/misc/` |
+| `.convmd-evidence.yaml` | 主題フォルダの推定・対応付けを上書きする |
+| パス制約 | 相対パスのみ。`../` を含むパスと絶対パスは拒否する |
+| ファイル名衝突 | `_2` サフィックスを付けて保存する |
+| フォルダ新設 | 日付・バッチ名のフォルダを作らない（上の「調査バッチごとに新設しない」と同原則） |
+
 未使用ソースの棚卸し・分類・削除の手順は vault-kg-facts-check スキルの「未使用ソースの分類・削除」を参照。
 
 ## プラットフォーム判定 → 推奨オプション
@@ -44,6 +57,7 @@ URLやターゲットを見て以下の表で判断する。convMDはドメイ�
 | ソース | 追加オプション | 備考 |
 |---|---|---|
 | EDINET (`edinet:<書類管理番号\|証券コード\|EDINETコード>`) | `--edinet-days N`（既定400、会社指定時の遡及営業日数） | 要 `EDINET_API_KEY`。XBRL→CSVから経営指標・財務諸表を期間/時点・連結/個別の表に無変換転記 |
+| SEC提出書類 | 対象外 | 本人が保存を辞退済み。`--sec-user-agent` を指定・提案しない |
 | 国書データベース (`kokusho.nijl.ac.jp`) | `--ocr`（翻刻したい場合）、`--bilingual`（現代語訳も併記） | `--ocr`なしだと画像ダウンロードのみ |
 | NDLデジタルコレクション (`dl.ndl.go.jp`) / 国立公文書館 (`digital.archives.go.jp`) | 同上 | IIIF経由、国書DBと同じ仕組み |
 | SpeakerDeck (`speakerdeck.com`) | （なし・自動でOCR文字起こし） | Gemini OCRが自動実行される |
@@ -52,9 +66,10 @@ URLやターゲットを見て以下の表で判断する。convMDはドメイ�
 | ローカル音声/動画 (`.mp3/.m4a/.mp4`等) | （なし、要 `uv sync --extra whisper` + FFmpeg） | faster-whisperでオフライン文字起こし |
 | Podcast/RSS (`*.rss`, `/feed`) | `--podcast-limit N`（既定1） | 最新エピソードのMP3を取得して文字起こし |
 | JS動的レンダリングが必要な一般サイト | `--render-js`（要 `uv sync --extra render` + playwright install） | 静的抽出が失敗する/空になる場合に検討 |
-| 上記以外で静的抽出が失敗しそうなサイト | `--ai-extract` | Gemini DOM解析にフォールバック（自動でも失敗時/本文100文字未満で発動する） |
+| 上記以外で静的抽出が失敗しそうなサイト | `--ai-extract` | 直接取得の失敗時はまずParallelフォールバック、次にAI抽出（Gemini DOM解析）の順で再試行する（下記「取得失敗時のParallelフォールバックと失敗分類」） |
 | Office/PDF (`.pptx/.xlsx/.docx/.pdf`) | （なし） | `anydoc`（優先） / `markitdown`（フォールバック）経由 |
-| 一般的なニュース/ブログ・SNS（Zenn, Qiita, note, Wikipedia, GitHub, Reddit, HN, はてな, Substack, Medium） | （なし） | 専用パーサーまたはReadability相当で抽出 |
+| note単体記事 (`note.com/<urlname>/n/<key>`) | （なし・自動） | note API `/api/v3/notes/<key>` で取得。著者・日付・ハッシュタグ・アイキャッチをfrontmatterへ入れ、埋め込みはリンク化する。有料・限定記事は `note_price`／`note_limited` と「無料公開部分のみの可能性」バナーを付ける |
+| 一般的なニュース/ブログ・SNS（Zenn, Qiita, Wikipedia, GitHub, Reddit, HN, はてな, Substack, Medium） | （なし） | 専用パーサーまたはReadability相当で抽出 |
 
 ## よく使う追加フラグ
 
@@ -67,7 +82,37 @@ URLやターゲットを見て以下の表で判断する。convMDはドメイ�
 - `--schema '<JSON>'`: `--ai-extract` 時に構造化データとして抽出したい項目を指定。
 - `--depth N`: 同一ドメインのリンクをBFSで辿って複数ページ取得（既定0=クロールなし）。
 - `--interval N`: N分ごとに繰り返し実行するデーモンモード（既定0=1回のみ）。
-- `--input-file urls.txt` / `--retry-failed`: 複数URL一括処理と失敗分の再試行（`--retry-failed`は同じ`--output-dir`を指定する必要あり）。
+- `--input-file urls.txt` / `--retry-failed`: 複数URL一括処理と失敗分の再試行（`--retry-failed`は同じ`--output-dir`を指定する必要あり）。失敗記録 `.convmd_failed.txt` の形式は下記「失敗分類」を参照。
+- `--no-parallel-fallback` / 環境変数 `$CONVMD_NO_PARALLEL=1`: Parallelフォールバックを無効化する。
+- `--evidence-theme <相対パス>` / `--evidence-auto`: エビデンスの主題フォルダ明示／推定（上記「エビデンス命名・主題フォルダ」）。
+
+## 取得失敗時のParallelフォールバックと失敗分類
+
+### Parallelフォールバック
+
+直接取得に失敗した場合、キー不要のParallel MCP `web_fetch`（`full_content=true`）で自動再試行する。
+
+| 条件・項目 | 動作 |
+|---|---|
+| 再試行する失敗 | 403／5xx／timeout／文字化け／空抽出 |
+| 再試行の順序 | Parallel → AI抽出 |
+| 再試行しない失敗 | 404／410／ログイン必須 |
+| HTTP 429 | その実行中はParallelを停止する（ラッチ）。低レート再試行や別経路での迂回をしない |
+| 保存ファイルの表記 | `extraction: "parallel_web_fetch"` と「Parallel web_fetch経由（原典ではない）」＋原典URLを明記する |
+| 無効化 | `--no-parallel-fallback` または `$CONVMD_NO_PARALLEL=1` |
+| 限界 | 全日本菓子協会PDFのように、Parallelでも文字化けが直らない例がある。Parallelで取得できたことを完全な回収とみなさない |
+| 実績（2026-12-14） | convMDで取得できなかった328件（cpg 217・religion 63・awa 48）をParallelで再取得し、回収率は91.2%（筆者計算） |
+
+### 失敗分類（`core/failures.py`）
+
+| 分類群 | 分類 |
+|---|---|
+| HTTP | `http_403`／`http_404`／`http_410`／`http_429`／`http_4xx`／`http_5xx` |
+| 通信 | `timeout`／`connect_error`／`dns_error`／`tls_error` |
+| 内容 | `mojibake`／`empty_extraction`／`spa_shell` |
+| その他 | `login_required`／`unsupported`／`unknown` |
+
+失敗記録 `.convmd_failed.txt` は `URL<TAB>分類<TAB>詳細` 形式。旧形式のURLのみの行も読めるため、`--retry-failed` と互換である。
 
 ## 診断・トラブルシュート
 
