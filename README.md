@@ -36,7 +36,7 @@ Claude Code と Gemini CLI の両方から共有して使う、自作エージ�
 | [`businessperson-research`](./vault/businessperson-research/) | 見込み顧客企業の意思決定者・キーパーソン個人を公開情報のみで調査し（同定・役職と管掌・経歴・関与プロジェクト・発言・経営課題との接続・接点の作り方の7層）、所属企業の専門ノート群配下に人物専門ノートを作りたいとき。企業徹底調査の意思決定者の深掘りとして使う | `web-search`、`convmd`スキル |
 | [`value-chain-research`](./vault/value-chain-research/) | 業界のバリューチェーン/サプライチェーン構造（組織ガバナンス、S&OP等のプロセス、企業別ITスタック、学術論文サーベイ、地域権限分界）を体系調査したいとき | `web-search`スキル |
 | [`new-business-research`](./vault/new-business-research/) | 企業の新規事業・M&A候補・中長期戦略シナリオを、一次資料を保存して外部環境・PPM・市場・規制・競合M&A・候補の実在確認まで体系調査したいとき | `convmd`、`web-search`スキル |
-| [`company-deep-research`](./vault/company-deep-research/) | 企業グループの構造・沿革・事業と売上構成・財務・課題・生産物流IT体制を、決算短信や有価証券報告書などの一次情報だけで調査し、出典つきレポートにまとめたいとき | 特になし（指示書のみ）。`web-search`、`convmd`スキルがあると取得・保存が楽 |
+| [`company-deep-research`](./vault/company-deep-research/) | 企業グループの構造・沿革・事業と売上構成・財務・課題・生産物流IT体制を、決算短信や有価証券報告書などの一次情報だけで調査し、出典つきレポートにまとめたいとき。企業専門ノートの横断比較ビュー作成・未確認セルの再調査にも使う | 特になし（指示書のみ）。`web-search`、`convmd`スキルがあると取得・保存が楽 |
 
 ### コンサル業務・成果物系（`business/`）
 
